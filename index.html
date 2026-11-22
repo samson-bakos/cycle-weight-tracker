@@ -87,7 +87,7 @@ input:focus,select:focus{outline:2px solid var(--main);outline-offset:0;border-c
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .grid4 input{padding:9px 8px}
-button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .btn{background:var(--btn);color:var(--btn-ink);border:0;border-radius:10px;padding:10px 16px;font-weight:600;min-height:42px}
 .btn.wide{width:100%}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2)}
@@ -1636,11 +1636,26 @@ function renderCoach(){
   $('#co-keep').onclick=()=>recordCheckin(p, pend, rec, rec.cur, 'kept');
 }
 function recordCheckin(p, d, rec, after, chosen){
+  // Every term is optional: schedule phases have no I term and no gap to a target line.
+  const rnd = (v, dp=0) => (v==null || !isFinite(v)) ? null : +Number(v).toFixed(dp);
   S.checkins=(S.checkins||[]).filter(x=>!(x.pid===p.id && x.date===dstr(d)));
   S.checkins.push({ pid:p.id, date:dstr(d), before:rec.cur, rec:rec.next??rec.cur, after, chosen, why:rec.why,
-    terms: rec.P!=null ? { p:Math.round(rec.P), i:Math.round(rec.I), d:Math.round(rec.D), rate:+rec.rate.toFixed(3), gap:+rec.gap.toFixed(2) } : null });
-  save(); renderAll(); toast(chosen==='used' ? `Calories set to ${Math.round(after).toLocaleString()}` : 'Check-in saved');
+    terms: rec.P!=null ? { p:rnd(rec.P), i:rnd(rec.I), d:rnd(rec.D), rate:rnd(rec.rate,3), gap:rnd(rec.gap,2) } : null });
+  save();   // the choice is stored before any redraw, so a display problem can't lose it
+  try{ renderAll(); }catch(err){ showError(err); }
+  toast(chosen==='used' ? `Calories set to ${Math.round(after).toLocaleString()}` : 'Check-in saved');
 }
+// Make failures visible instead of silent: a banner with the message (screenshot-able).
+function showError(err){
+  const msg = (err && (err.message || err.reason && err.reason.message || err.reason)) || String(err);
+  console.error(err);
+  let el=document.getElementById('errbar');
+  if(!el){ el=document.createElement('div'); el.id='errbar'; el.className='banner warn'; el.style.cssText='position:sticky;top:0;z-index:40;margin:0 0 10px';
+    const app=document.getElementById('app'); app.parentNode.insertBefore(el, app); }
+  el.innerHTML=`<span>⚠️</span><span class="grow"><b>Something went wrong.</b> Please screenshot this. <span class="small muted">${esc(String(msg).slice(0,200))}</span></span><button class="btn small ghost" onclick="this.parentNode.remove()">Close</button>`;
+}
+window.addEventListener('error', e => showError(e.error || e.message));
+window.addEventListener('unhandledrejection', e => showError(e.reason));
 
 /* ---------------- History ---------------- */
 function renderHistory(){
