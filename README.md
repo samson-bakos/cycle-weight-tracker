@@ -30,7 +30,9 @@ is never uploaded. Backups are files she saves herself.
   pauses the ramp if weight runs ahead).
   Starting calories are set in Food on the phase's first day.
 - **Check-ins:** weekly card with recommended calories and macros. **Use this**
-  or **Keep**; whatever she logs is the next starting point.
+  or **Keep**; whatever she logs is the next starting point. The card also shows
+  the change since the last check-in day: trend (cycle- and meal-adjusted) and
+  plain scale.
 - **Backup:** Settings & backup → Back up now → Save to Files → iCloud Drive.
   Deleting the icon deletes the data.
 
