@@ -638,7 +638,7 @@ function coachRec(M, j, d){
   if(n7<COACH_MIN_WEIGHINS) return Object.assign(base,{ kind:'hold', delta:0, next:cur, why:`Only ${plural(n7,'weigh-in')} in the past week (needs ${COACH_MIN_WEIGHINS}). Holding calories.` });
   const k=M.KF.get(d);
   if(!k) return Object.assign(base,{ kind:'hold', delta:0, next:cur, why:'Not enough data yet. Holding calories.' });
-  if(k.rateSdWk>COACH_MAX_RATE_SD) return Object.assign(base,{ kind:'hold', delta:0, next:cur, rate:k.rateWk, rateSd:k.rateSdWk, why:`Your current trend isn’t clear enough yet (±${k.rateSdWk.toFixed(2)} lb/wk). Holding calories.` });
+  if(k.rateSdWk>COACH_MAX_RATE_SD) return Object.assign(base,{ kind:'hold', delta:0, next:cur, rate:k.rateWk, rateSd:k.rateSdWk, why:`Your current rate isn’t clear enough yet (±${k.rateSdWk.toFixed(2)} lb/wk). Holding calories.` });
   const week=Math.floor((d-p.sn)/7);
   const eR=k.rateWk-p.target;
   const tl=M.targetAt(j,d), gap = tl!=null ? k.w-tl : 0;
@@ -657,7 +657,7 @@ function coachRec(M, j, d){
   if(c.max!=null) next=Math.min(c.max,next);
   const delta=next-cur;
   const u=unit();
-  const rateTxt = `trend ${fmtRate(k.rateWk)} ${u}/wk vs target ${fmtRate(p.target)}`;
+  const rateTxt = `rate ${fmtRate(k.rateWk)} ${u}/wk vs target ${fmtRate(p.target)}`;
   const gapTxt = Math.abs(gap)<0.05 ? 'on the target line' : `${fmtW(Math.abs(gap))} ${unit()} ${gap>0?'above':'below'} the target line`;
   let why = `Current ${rateTxt}; ${gapTxt}.`;
   if(delta===0){
@@ -678,9 +678,9 @@ function schedRec(M, j, d, base){
   if(c.guard!=null){
     const n7=M.days.filter(x=>x.n>d-7 && x.n<=d).length;
     if(n7<COACH_MIN_WEIGHINS) return hold(`Guardrail needs ${COACH_MIN_WEIGHINS} weigh-ins in the past week (got ${n7}). Holding this week.`);
-    if(!k || k.rateSdWk>COACH_MAX_RATE_SD) return hold('Trend isn’t clear enough to check the guardrail. Holding this week.');
+    if(!k || k.rateSdWk>COACH_MAX_RATE_SD) return hold('Current rate isn’t clear enough to check the guardrail. Holding this week.');
     const over = up ? k.rateWk>c.guard : k.rateWk<-c.guard;
-    if(over) return Object.assign(hold(`Paused: trend ${fmtRate(k.rateWk)} ${u}/wk is past your ${up?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk guardrail. The schedule resumes once it’s back under.`), { paused:true });
+    if(over) return Object.assign(hold(`Paused: current rate ${fmtRate(k.rateWk)} ${u}/wk is past your ${up?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk guardrail. The schedule resumes once it’s back under.`), { paused:true });
   }
   // PID backstop: what would the loop recommend to hold her weight steady (0 lb/wk)?
   // P and D only (no target line → no gap term). If that moves calories further in the
@@ -704,8 +704,8 @@ function schedRec(M, j, d, base){
   const left = c.schedEnd!=null && step ? Math.ceil(Math.abs(c.schedEnd-next)/Math.abs(step)) : null;
   const sg=v=>(v>=0?'+':'−')+Math.abs(Math.round(v));
   const why = boosted
-    ? `Schedule says ${sg(step)}, but your trend is ${fmtRate(k.rateWk)} ${u}/wk. Holding your weight steady needs about ${sg(move)}, so ${sg(delta)} this week.`
-    : `Week ${week} of the schedule (${sg(step)} kcal/week${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}).` + (k ? ` Trend ${fmtRate(k.rateWk)} ${u}/wk.` : '');
+    ? `Schedule says ${sg(step)}, but your current rate is ${fmtRate(k.rateWk)} ${u}/wk. Holding your weight steady needs about ${sg(move)}, so ${sg(delta)} this week.`
+    : `Week ${week} of the schedule (${sg(step)} kcal/week${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}).` + (k ? ` Current rate ${fmtRate(k.rateWk)} ${u}/wk.` : '');
   return Object.assign(out,{ kind:'change', delta, next, left, why, boosted, P, D, raw });
 }
 function recMacros(kcal, cfg, trendW, curM){
@@ -939,7 +939,7 @@ function renderAll(){
     <div style="margin-top:10px"><button class="link" id="f-np-t">+ Start a new phase on this day</button><span id="f-phnote" class="small muted"></span></div>
     <div id="f-np" class="hidden" style="margin-top:6px;padding:12px;border:1px dashed var(--line2);border-radius:12px">
       ${goalFields('fp', unit())}
-      <div class="small muted" style="margin-top:8px">The target line starts from your trend weight on this date. Set this phase’s starting calories in Food above. Calorie-coaching settings copy from your previous phase (edit them under Phases). For a calorie-schedule phase (e.g. a reverse diet), use Phases → + Add phase.</div>
+      <div class="small muted" style="margin-top:8px">The target line starts where your previous phase line ended. Set this phase’s starting calories in Food above. Calorie-coaching settings copy from your previous phase (edit them under Phases). For a calorie-schedule phase (e.g. a reverse diet), use Phases → + Add phase.</div>
     </div>
     <div class="err" id="f-err"></div>
     <div class="row" style="margin-top:10px">
@@ -1016,7 +1016,7 @@ function weekChangeHtml(){
   const u=unit(), sgW=v=>(v>=0?'+':'−')+fmtW(Math.abs(v)), ra=rawOn(from), rb=rawOn(to);
   const scale = ra && rb && rb.n>ra.n ? ` · scale ${sgW(rb.w-ra.w)} ${u}` : '';
   const label = from===p.sn ? `Since phase start ${fmtD(from,true)}` : `Since check-in ${fmtD(from,true)}`;
-  return `<div class="small" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--main-soft)">${label} (${plural(to-from,'day')}): trend <b>${sgW(b.w-a.w)} ${u}</b>${scale}<div class="muted" style="font-size:12px;margin-top:2px">Trend removes cycle and cheat-meal effects; scale is the plain difference in weigh-ins.</div></div>`;
+  return `<div class="small" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--main-soft)">${label} (${plural(to-from,'day')}): current estimate <b>${sgW(b.w-a.w)} ${u}</b>${scale}<div class="muted" style="font-size:12px;margin-top:2px">Current estimate = your weight with cycle and cheat-meal effects removed; scale = the plain difference in weigh-ins.</div></div>`;
 }
 function renderHeadline(){
   renderHeadlineCore();
@@ -1032,15 +1032,15 @@ function renderHeadlineCore(){
     const c=coachCfg(p), k=M.KF.get(M.todayN), kc=M.kcalAt(M.todayN);
     const settled = M.cycleActive && p.slope!=null && p.nW>=SETTLE_DAYS;
     const rate = settled ? p.slope*7 : (k ? k.rateWk : null);
-    const lbl = rate==null ? 'Calorie schedule' : (Math.abs(rate)<0.05 ? 'Weight steady' : `${rate>0?'Gaining':'Losing'} ${fmtRate(Math.abs(rate)).replace('+','')} ${u}/wk`);
+    const lbl = rate==null ? 'Calorie schedule' : `${settled?'Phase average':'Current rate'}: ` + (Math.abs(rate)<0.05 ? 'steady' : `${rate>0?'gaining':'losing'} ${fmtRate(Math.abs(rate)).replace('+','')} ${u}/wk`);
     el.innerHTML = `
       <h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· calorie schedule since ${fmtD(p.sn)}</span></h2>
       <div style="margin-top:6px">${statusPill('info', lbl)}</div>
       <div class="headline" style="margin-top:12px">
         <div class="stat"><div class="k">Calories now</div><div class="v">${kc!=null?Math.round(kc).toLocaleString():'—'} <small>kcal</small></div><div class="small muted">${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}/wk${c.schedEnd!=null?` → ${Math.round(c.schedEnd).toLocaleString()}`:''}</div></div>
-        <div class="stat"><div class="k">Trend weight today</div><div class="v">${fmtW(settled ? M.trendAt(j,M.todayN) : (k?k.w:null))} <small>${u}</small></div><div class="small muted">${c.guard!=null?`guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:'no guardrail'}</div></div>
+        <div class="stat"><div class="k">${settled?'Phase line today':'Current estimate today'}</div><div class="v">${fmtW(settled ? M.trendAt(j,M.todayN) : (k?k.w:null))} <small>${u}</small></div><div class="small muted">${c.guard!=null?`guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:'no guardrail'}</div></div>
       </div>
-      <div class="small muted" style="margin-top:10px">Calories follow the schedule; weight is tracked (cycle and meal effects removed) but not targeted.${settled?'':' The trend line firms up after about '+SETTLE_DAYS+' weigh-ins.'}</div>`;
+      <div class="small muted" style="margin-top:10px">Calories follow the schedule; weight is tracked (cycle and meal effects removed) but not targeted.${settled?'':' The phase line firms up after about '+SETTLE_DAYS+' weigh-ins.'}</div>`;
     return;
   }
   const lastDay = M.days.length ? M.days[M.days.length-1] : null;
@@ -1065,7 +1065,7 @@ function renderHeadlineCore(){
         <div class="stat"><div class="k">Started from (cycle-adjusted)</div><div class="v">${fmtW(p.anchor)} <small>${u}</small></div></div>
         <div class="stat"><div class="k">Target line today</div><div class="v">${fmtW(gToday)} <small>${u}</small></div></div>
       </div>
-      <div class="small muted" style="margin-top:10px">A new phase needs about ${SETTLE_DAYS} weigh-ins before its trend line is reliable. Until then the line is drawn lighter. Expect a jump if this phase raised carbs or water.</div>`;
+      <div class="small muted" style="margin-top:10px">A new phase needs about ${SETTLE_DAYS} weigh-ins before its phase line is reliable. Until then the line is drawn lighter. Expect a jump if this phase raised carbs or water.</div>`;
     return;
   }
   const rate=p.slope*7, se=p.seSlope!=null ? p.seSlope*7 : Infinity;
@@ -1081,10 +1081,10 @@ function renderHeadlineCore(){
     <h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· since ${fmtD(p.sn)}</span></h2>
     <div style="margin-top:6px">${statusPill(kind,label)}</div>
     <div class="headline" style="margin-top:12px">
-      <div class="stat"><div class="k">Trend rate</div><div class="v">${fmtRate(rate)} <small>${u}/wk</small></div><div class="small muted">±${isFinite(se)?toDisp(1.28*se).toFixed(2):'—'} · target ${fmtRate(p.target)}</div></div>
-      <div class="stat"><div class="k">Trend weight today</div><div class="v">${fmtW(tToday)} <small>${u}</small></div><div class="small muted">${gap==null?'':(Math.abs(toDisp(gap))<0.05?'on the target line':`${fmtW(Math.abs(gap))} ${u} ${gap>0?'above':'below'} target line`)}</div></div>
+      <div class="stat"><div class="k">Phase average</div><div class="v">${fmtRate(rate)} <small>${u}/wk</small></div><div class="small muted">±${isFinite(se)?toDisp(1.28*se).toFixed(2):'—'} · target ${fmtRate(p.target)}</div></div>
+      <div class="stat"><div class="k">Phase line today</div><div class="v">${fmtW(tToday)} <small>${u}</small></div><div class="small muted">${gap==null?'':(Math.abs(toDisp(gap))<0.05?'on the target line':`${fmtW(Math.abs(gap))} ${u} ${gap>0?'above':'below'} target line`)}</div></div>
     </div>
-    <div class="small muted" style="margin-top:10px">Cycle effects removed. “±” is an 80% range; status changes only when the target falls clearly outside it.</div>`;
+    <div class="small muted" style="margin-top:10px">Phase average = the straight line through this whole phase, with cycle and cheat-meal effects removed. “±” is an 80% range; status changes only when the target falls clearly outside it.</div>`;
 }
 
 /* ---------------- Entry form ---------------- */
@@ -1358,7 +1358,7 @@ function renderChart(){
 
   // legend
   const lg=[];
-  if(M.cycleActive){ lg.push(`<span><span class="sw" style="border-color:var(--main);border-top-width:3.5px"></span>Trend (cycle${M.mealsSeen.length?' & meal spikes':''} removed)</span>`); lg.push(`<span><span class="sw" style="border-color:var(--wave)"></span>Scale weight, smoothed</span>`); }
+  if(M.cycleActive){ lg.push(`<span><span class="sw" style="border-color:var(--main);border-top-width:3.5px"></span>Phase average (cycle${M.mealsSeen.length?' & meal effects':''} removed)</span>`); lg.push(`<span><span class="sw" style="border-color:var(--wave)"></span>Scale weight, smoothed</span>`); }
   else lg.push(`<span><span class="sw" style="border-color:var(--main);border-top-width:3px"></span>7-day average</span>`);
   lg.push(`<span><span class="sw" style="border-color:var(--target);border-top-style:dashed"></span>Target</span>`);
   lg.push(`<span><svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".7"/></svg>Scale weight (daily)</span>`);
@@ -1472,7 +1472,7 @@ function renderPhases(){
     const actual = (M.cycleActive && p.slope!=null) ? `${fmtRate(p.slope*7)} ${u}/wk${p.nW<SETTLE_DAYS?' (settling)':''}` : '—';
     return `<div class="ph-row"><div class="grow"><div class="ph-name">${esc(p.name)}</div>
       <div class="small muted">${fmtD(p.sn)} → ${end} · ${plural(p.nW,'weigh-in')}</div>
-      <div class="small">${p.mode==='kcal' ? (()=>{ const c=coachCfg(p); return `Calorie schedule <b>${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}</b> kcal/wk${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}${c.guard!=null?` · guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:''}`; })() : `Target <b>${fmtRate(p.target)}</b> ${u}/wk`} · Actual <b>${actual}</b> · Start ${fmtW(p.anchor)} ${u}${M.cycleActive && Math.abs(p.ramp)>=0.2 ? ` · Step at switch ${p.ramp>0?'+':'−'}${fmtW(Math.abs(p.ramp))} ${u}` : ''}</div></div>
+      <div class="small">${p.mode==='kcal' ? (()=>{ const c=coachCfg(p); return `Calorie schedule <b>${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}</b> kcal/wk${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}${c.guard!=null?` · guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:''}`; })() : `Target <b>${fmtRate(p.target)}</b> ${u}/wk`} · Phase average <b>${actual}</b> · Start ${fmtW(p.anchor)} ${u}${M.cycleActive && Math.abs(p.ramp)>=0.2 ? ` · Step at switch ${p.ramp>0?'+':'−'}${fmtW(Math.abs(p.ramp))} ${u}` : ''}</div></div>
       <button class="btn ghost small noprint" data-edit="${p.id}">Edit</button></div>`;
   });
   if(ui.editPhase==='new') rows.push(phaseEditor(null));
@@ -1501,7 +1501,7 @@ function phaseEditor(p){
         <div><label class="f" for="pe-co-sstep">Change per week (kcal)</label><input type="text" inputmode="numeric" id="pe-co-sstep" value="${Math.abs(cc.schedStep??50)}"></div>
         <div><label class="f" for="pe-co-send">End calories (optional)</label><input type="text" inputmode="numeric" id="pe-co-send" value="${cc.schedEnd??''}" placeholder="none"></div>
       </div>
-      <label class="f" for="pe-co-guard" style="margin-top:10px">Pause the weekly change if the trend is <span id="pe-guard-w">${peSDir==='down'?'losing':'gaining'}</span> more than (${kg?'kg':'lb'}/wk, optional)</label>
+      <label class="f" for="pe-co-guard" style="margin-top:10px">Pause the weekly change if the current rate is <span id="pe-guard-w">${peSDir==='down'?'losing':'gaining'}</span> more than (${kg?'kg':'lb'}/wk, optional)</label>
       <input type="text" inputmode="decimal" id="pe-co-guard" value="${cc.guard!=null?+(kg?cc.guard/LB_PER_KG:cc.guard).toFixed(2):''}" placeholder="no guardrail">
       <div class="small muted" style="margin-top:6px">Calories move by the schedule each check-in. If you’re losing weight and holding steady would need a bigger change, the coach uses that instead (up to your max change per week). The guardrail always wins. Set starting calories in Food on the first day.</div>
     </div>
@@ -1561,7 +1561,7 @@ function coachFields(c){
       <div><label class="f" for="pe-co-pp">Protein (${gU}, optional)</label><input type="text" inputmode="decimal" id="pe-co-pp" value="${show(c.pPerLb)}" placeholder="keep current"></div>
       <div><label class="f" for="pe-co-fp">Fat (${gU}, optional)</label><input type="text" inputmode="decimal" id="pe-co-fp" value="${show(c.fPerLb)}" placeholder="keep current"></div>
     </div>
-    <div class="small muted" style="margin-top:6px">Recommended macros use protein and fat per ${kg?'kg':'lb'} of trend weight, with carbs filling the rest. Leave them blank to keep your current protein and fat and change carbs only.</div>
+    <div class="small muted" style="margin-top:6px">Recommended macros use protein and fat per ${kg?'kg':'lb'} of your current estimated weight, with carbs filling the rest. Leave them blank to keep your current protein and fat and change carbs only.</div>
     <details style="margin-top:10px"><summary class="small" style="font-weight:550">Advanced: controller strengths</summary>
       <div class="grid3" style="margin-top:8px">
         <div><label class="f" for="pe-co-kp">P (kcal per lb/wk)</label><input type="text" inputmode="numeric" id="pe-co-kp" value="${c.kp}"></div>
@@ -1604,7 +1604,7 @@ function renderCoach(){
   const hist=(S.checkins||[]).filter(x=>x.pid===p.id).slice(-4).reverse();
   const histHtml = hist.length ? `<div class="small muted" style="margin-top:10px">Recent check-ins: ${hist.map(h=>{ const d=(h.after??h.before)-(h.before??0); return `${fmtD(dnum(h.date))} ${d? (d>0?'+':'−')+Math.abs(d) : 'hold'}`; }).join(' · ')}</div>` : '';
   const k=M.KF.get(M.todayN);
-  const est = k ? `<div class="small muted" style="margin-top:4px">Current trend estimate: <b>${fmtRate(k.rateWk)}</b> ± ${toDisp(k.rateSdWk).toFixed(2)} ${u}/wk${p.mode==='kcal'?'':` (target ${fmtRate(p.target)})`}.</div>` : '';
+  const est = k ? `<div class="small muted" style="margin-top:4px">Current rate: <b>${fmtRate(k.rateWk)}</b> ± ${toDisp(k.rateSdWk).toFixed(2)} ${u}/wk${p.mode==='kcal'?'':` (target ${fmtRate(p.target)})`}.</div>` : '';
   const kcNow=M.kcalAt(M.todayN);
   const sched = p.mode==='kcal' ? `<div class="small" style="color:var(--ink2);margin-top:4px">Schedule: ${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)} kcal/week${c.schedEnd!=null && kcNow!=null ? ` · ${Math.round(kcNow).toLocaleString()} of ${Math.round(c.schedEnd).toLocaleString()}${c.schedStep?`, ~${Math.max(0,Math.ceil((c.schedEnd-kcNow)/c.schedStep))} weeks to go`:''}` : ''}</div>` : '';
   const pend=pendingCheckin(M,j);
@@ -1621,7 +1621,7 @@ function renderCoach(){
   const macHtml = mac && mac.p!=null ? `<div class="small" style="margin-top:4px">Macros: <b>P ${mac.p}</b> · <b>C ${mac.c}</b> · <b>F ${mac.f}</b> g ${mac.src==='carbs'?'<span class="muted">(carbs changed only)</span>':''}</div>` : (mac && mac.warn ? `<div class="small" style="color:var(--danger);margin-top:4px">${esc(mac.warn)}</div>` : '');
   const sg=v=>(v>=0?'+':'−')+Math.abs(Math.round(v));
   const details = rec.sched ? (rec.P!=null ? `<details style="margin-top:10px"><summary class="small" style="font-weight:550">Details</summary><div class="small" style="margin-top:6px;color:var(--ink2);font-variant-numeric:tabular-nums">
-      Schedule ${sg(rec.step)} · trend ${fmtRate(rec.rate)} ± ${toDisp(rec.rateSd).toFixed(2)} ${u}/wk<br>
+      Schedule ${sg(rec.step)} · current rate ${fmtRate(rec.rate)} ± ${toDisp(rec.rateSd).toFixed(2)} ${u}/wk<br>
       Hold-steady check: P ${sg(rec.P)} · D ${sg(rec.D)} → ${sg(rec.raw)} kcal (capped ±${c.step}, rounded to ${c.gran}) → ${rec.boosted?'<b>used</b>, bigger than the schedule':'schedule used'}
       ${!M.personalised ? '<br>Gentle mode: half-strength P until your cycle pattern is personalised.' : ''}
     </div></details>` : '') : rec.P!=null ? `<details style="margin-top:10px"><summary class="small" style="font-weight:550">Details</summary><div class="small" style="margin-top:6px;color:var(--ink2);font-variant-numeric:tabular-nums">
@@ -1715,7 +1715,7 @@ function renderSettings(){
       <div class="small muted" style="margin-top:6px">Automatic uses the median of your last 6 logged cycles once you have logged 3 period starts.</div>
       <hr>
       <h2>How it works</h2>
-      <div class="small" style="color:var(--ink2)">Each phase gets its own straight trend line. A single cycle-shape curve, learned from all your days, is fitted at the same time and taken out, so day 5 is only ever compared with other day 5s. Unusual days (a salty dinner, travel) are automatically down-weighted. Until your next period starts, the app places this cycle’s later days using a predicted date, so the latest adjusted values can shift slightly when you log it.${M.cycleActive?` Current day-to-day noise: about ±${fmtW(M.sigma)} ${unit()}.`:''}</div>
+      <div class="small" style="color:var(--ink2)"><b>Phase average</b>: each phase gets its own straight line through all its days (the blue line). <b>Current rate</b>: a running estimate of where your weight is heading right now, weighted toward the last week or two; check-ins and the guardrail use it. A single cycle-shape curve, learned from all your days, is fitted at the same time and taken out, so day 5 is only ever compared with other day 5s. Unusual days (a salty dinner, travel) are automatically down-weighted. Until your next period starts, the app places this cycle’s later days using a predicted date, so the latest adjusted values can shift slightly when you log it.${M.cycleActive?` Current day-to-day noise: about ±${fmtW(M.sigma)} ${unit()}.`:''}</div>
       <hr>
       <button class="btn danger small" id="s-erase">Erase all data on this device</button>
       ${DEMO?'<button class="btn ghost small" id="s-redemo" style="margin-left:6px">Regenerate demo</button>':''}

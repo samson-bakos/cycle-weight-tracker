@@ -32,7 +32,10 @@ is never uploaded. Backups are files she saves herself.
 - **Check-ins:** weekly card with recommended calories and macros. **Use this**
   or **Keep**; whatever she logs is the next starting point.
 - **Top card:** also shows the change since the last check-in day (the full week
-  on check-in day): trend (cycle- and meal-adjusted) and plain scale.
+  on check-in day): current estimate (cycle- and meal-adjusted) and plain scale.
+- **Terms:** *Phase average* = the straight blue line through the whole phase.
+  *Current rate* / *current estimate* = the Kalman filter's running estimate of
+  where weight is heading now (used by check-ins and the guardrail).
 - **Backup:** Settings & backup → Back up now → Save to Files → iCloud Drive.
   Deleting the icon deletes the data.
 
