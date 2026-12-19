@@ -123,6 +123,11 @@ button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch
 .tile .v small{font-size:12.5px;font-weight:500;color:var(--ink2)}
 .tile .s{font-size:12px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
 .phase-type{font-size:13px;color:var(--ink2);margin-top:2px}
+.pair{margin-top:4px}
+.pair>div{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.pair .pl{font-size:12.5px;color:var(--ink2)}
+.pair .pv{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
+.pair .pv small{font-size:12px;font-weight:500;color:var(--ink2)}
 .chiprow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .mchip{font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums}
 .lgb{gap:6px;font-size:12.5px;color:var(--ink2)}
@@ -1036,7 +1041,7 @@ const TIPS = {
   targetLine: ()=>({ h:'Goal line', b:'Where you’d be if you hit your goal pace exactly.' }),
   startedFrom: ()=>({ h:'Started at', b:'Your corrected weight when this phase started.' }),
   curRate: ()=>({ h:'Current rate', b:'How fast your weight is changing right now (last week or two), after corrections. Check-ins use this. ± = how sure.' }),
-  sinceCheckin: ()=>({ h:'Since check-in', b:'Change since your last check-in, after corrections for period and cheat meals.' }),
+  sinceCheckin: ()=>({ h:'Since check-in', b:'Change since your last check-in. Estimated = after corrections for period and cheat meals. Scale = plain difference.' }),
   scaleDelta: ()=>({ h:'Scale', b:'Plain scale difference, no corrections.' }),
   guardrail: ()=>({ h:'Guardrail', b:'If you’re gaining faster than this, the weekly calorie increase pauses.' }),
   personalising: ()=>({ h:'Learning your cycle', b:`Uses a typical period pattern until ${MIN_CYCLES} cycles are logged, then yours.` }),
@@ -1149,8 +1154,10 @@ function renderHeadline(){
   const rightTiles =
     (k ? tile(tipBtn('Current rate','curRate'), `${fmtRate(k.rateWk)} <small>${lbw()}</small>`,
           `±${toDisp(k.rateSdWk).toFixed(2)}${kc ? (c.guard!=null ? ` · ${tipBtn('guardrail','guardrail',false)} ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)}` : '') : ` · goal ${fmtRate(p.target)}`}`) : '')
-    + (wc ? tile(tipBtn(wc.isStart ? 'Since phase start' : 'Since check-in','sinceCheckin'), `${sgW(wc.est)} <small>${u}</small>`,
-          `${wc.scale!=null ? `${tipBtn('scale','scaleDelta',false)} ${sgW(wc.scale)} · ` : ''}since ${fmtD(wc.from,true)}`) : '');
+    + (wc ? `<div class="tile"><div class="k">${tipBtn(wc.isStart ? 'Since phase start' : 'Since check-in','sinceCheckin')}</div>
+        <div class="pair"><div><span class="pl">Estimated</span><span class="pv">${sgW(wc.est)} <small>${u}</small></span></div>
+        <div><span class="pl">${tipBtn('Scale','scaleDelta',false)}</span><span class="pv">${wc.scale!=null ? `${sgW(wc.scale)} <small>${u}</small>` : '—'}</span></div></div>
+        <div class="s">since ${fmtD(wc.from,true)}${wc.scale==null?' · no weigh-in to compare':''}</div></div>` : '');
 
   el.innerHTML = `
     <h2 style="margin:0">${esc(p.name)}</h2>
