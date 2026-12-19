@@ -1059,24 +1059,29 @@ const TIPS = {
   lgMeal: ()=>({ h:'Triangles', b:'Cheat meals.' }),
   lgPeriod: ()=>({ h:'Pink bands', b:'Period days.' }),
   lg7: ()=>({ h:'7-day average', b:'Average of your last 7 weigh-ins.' }),
-  readout: ()=>({ h:'Above the chart', b:'Tap the chart to pick a day. Shows how much period or a cheat meal pushed the scale, and the corrected weight.' }),
+  readout: ()=>({ h:'Using the chart', b:'Tap a line or dot to see what it is. The line above the chart shows that day’s scale, period and cheat-meal effects, and corrected weight.' }),
   cyclePattern: ()=>({ h:'Cycle pattern', b:'How your weight usually rises and falls with your cycle (mostly water). This gets corrected out.' }),
   meals: ()=>({ h:'Cheat meals', b:'They bump the scale for a day or two. The app learns each bump and corrects it out.' }),
   mealBump: ()=>({ h:'Next morning', b:'Usual bump the morning after this meal at dinner.' }),
+  cpLine: ()=>({ h:'Blue curve', b:'How much your weight usually sits above or below your phase line on each cycle day.' }),
+  cpDots: ()=>({ h:'Dots', b:'Your weigh-ins, placed by cycle day, minus your phase line.' }),
+  cpFirst: ()=>({ h:'First week', b:'The first 7 days from your period start.' }),
+  cpBefore: ()=>({ h:'Week before period', b:'The 7 days before your next period.' }),
   phStart: ()=>({ h:'Start', b:'Corrected weight at the start of this phase.' }),
   phStep: ()=>({ h:'Step at switch', b:'Quick water jump when a phase starts; kept separate from real change.' }),
 };
 let tipEl=null, tipFor=null;
 const canHover = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
 function hideTip(){ if(tipEl){ tipEl.remove(); tipEl=null; tipFor=null; } }
-function showTip(btn){
-  const def=TIPS[btn.dataset.tip]; if(!def) return;
+function showTip(btn){ openTip(btn.dataset.tip, btn.getBoundingClientRect(), btn); }
+function openTip(key, r, owner){
+  const def=TIPS[key]; if(!def) return;
   let t; try{ t=def(); }catch(e){ return; }
-  hideTip(); tipFor=btn;
+  hideTip(); tipFor=owner||null;
   tipEl=document.createElement('div'); tipEl.id='tippop'; tipEl.setAttribute('role','tooltip');
   tipEl.innerHTML=`<div class="tip-h">${t.h}</div><div>${t.b}</div>`;
   document.body.appendChild(tipEl);
-  const r=btn.getBoundingClientRect(), W=document.documentElement.clientWidth;
+  const W=document.documentElement.clientWidth;
   tipEl.style.maxWidth=Math.min(300, W-32)+'px';
   const tw=tipEl.offsetWidth, th=tipEl.offsetHeight;
   const left=Math.max(16, Math.min(r.left, W-16-tw)) + window.scrollX;
@@ -1446,7 +1451,7 @@ function renderChart(){
   lg.push(L(`<svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".7"/></svg>`,'Scale','lgDots'));
   if(M.meals.length) lg.push(L(`<svg width="10" height="8"><path d="M1,0 L9,0 L5,7 Z" fill="var(--ink2)" opacity=".75"/></svg>`,'Cheat meal','lgMeal'));
   lg.push(L(`<span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>`,'Period','lgPeriod'));
-  $('#legend').innerHTML=lg.join('') + `<div style="flex-basis:100%;margin-top:2px">${tipBtn('<span class="small muted">How to read the line above the chart</span>','readout')}</div>`;
+  $('#legend').innerHTML=lg.join('') + `<div style="flex-basis:100%;margin-top:2px">${tipBtn('<span class="small muted">Tip: tap a line or dot to see what it is</span>','readout')}</div>`;
 
   // hover / touch readout
   const svg=$('svg',box), hit=$('#hit',svg), hov=$('#hov',svg);
@@ -1467,6 +1472,26 @@ function renderChart(){
     show(best);
   }
   hit.addEventListener('pointermove',pick); hit.addEventListener('pointerdown',pick);
+  hit.addEventListener('click', ev=>{
+    const r=svg.getBoundingClientRect(), sc=W/r.width, px=(ev.clientX-r.left)*sc, py=(ev.clientY-r.top)*sc;
+    const n=x0+(px-m.l)/pw*(x1-x0), nr=Math.round(n), TOL=14, cand=[];
+    segs.forEach(({fit,tgt,j})=>{
+      if(fit && n>=fit.a-0.5 && n<=fit.b+0.5){
+        cand.push(['lgPhase', Math.abs(Y(M.trendAt(j,n))-py)]);
+        const ci=M.cycleInfo(nr), e=((ci && !ci.paused) ? M.curve(ci.c) : 0) + M.mealEffN(nr);
+        cand.push(['lgSmooth', Math.abs(Y(M.trendAt(j,nr)+e)-py)]);
+      }
+      if(tgt && n>=tgt.a && n<=tgt.b) cand.push(['lgTarget', Math.abs(Y(M.targetAt(j,n))-py)]);
+    });
+    if(!M.cycleActive) M.days.forEach(x=>{ if(Math.abs(x.n-n)<=1) cand.push(['lg7', Math.abs(Y(x.avg7)-py)]); });
+    let onDot=false; vis.forEach(x=>{ if(Math.hypot(X(x.n)-px, Y(x.w)-py)<=7) onDot=true; });
+    if(onDot) cand.push(['lgDots', -1]);   // a tap right on a dot means the dot
+    M.meals.forEach(ml=>{ if(Math.abs(X(ml.n+(SLOT_HOUR[ml.s]-12)/24)-px)<10 && py<m.t+14) cand.push(['lgMeal', 0]); });
+    cand.sort((a,b)=>a[1]-b[1]);
+    let key = cand.length && cand[0][1]<=TOL ? cand[0][0] : null;
+    if(!key && M.starts.some(s0=>{ let e0=s0+4; for(let k=s0;k<=s0+12;k++){ const en=S.entries[dstr(k)]; if(en && en.pe){ e0=k; break; } } return n>=s0-0.5 && n<=e0+0.5; })) key='lgPeriod';
+    if(key) openTip(key, { left:ev.clientX-12, right:ev.clientX+12, top:ev.clientY-12, bottom:ev.clientY+12 });
+  });
   hit.addEventListener('pointerleave',()=>show(null));
   show(null);
 }
@@ -1504,7 +1529,7 @@ function renderPattern(){
   el.innerHTML=`<h2>${tipBtn('Your cycle pattern','cyclePattern')}</h2>
     <div class="small" style="color:var(--ink2);margin-bottom:6px">${M.personalised ? '' : `<b>Starting from a typical pattern</b>; yours blends in as you log cycles (${M.cyclesWithData} of ${MIN_CYCLES}). `}Typically <b>${fmtW(cmax)} ${u} above</b> trend around cycle day ${Math.round(cmaxAt)+1} and <b>${fmtW(-cmin)} ${u} below</b> around day ${Math.round(cminAt)+1}. This is what gets removed.</div>
     <div class="chartbox" id="patchart"></div>
-    <div class="legend"><span><span class="sw" style="border-color:var(--main);border-top-width:3px"></span>Typical effect</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".6"/></svg>Your days (minus trend)</span><span><span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>First week</span><span><span style="display:inline-block;width:14px;height:10px;background:var(--prov);border:1px solid var(--prov-line);border-radius:2px"></span>Week before period</span></div>
+    <div class="legend"><button type="button" class="tipt lgb" data-tip="cpLine"><span class="sw" style="border-color:var(--main);border-top-width:3px"></span>Typical effect</button><button type="button" class="tipt lgb" data-tip="cpDots"><svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".6"/></svg>Your days</button><button type="button" class="tipt lgb" data-tip="cpFirst"><span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>First week</button><button type="button" class="tipt lgb" data-tip="cpBefore"><span style="display:inline-block;width:14px;height:10px;background:var(--prov);border:1px solid var(--prov-line);border-radius:2px"></span>Week before period</button></div>
     <div class="small muted" style="margin-top:6px">Typical cycle: ${M.typ} days (${M.lenSource}). Days 1–${M.F} are lined up from the period start and the last ${M.B} days from the next start; the middle is stretched to fit.</div>`;
   const box=$('#patchart'); const W=Math.max(280,Math.floor(box.clientWidth||600)), H=170, m={l:40,r:10,t:10,b:24}, pw=W-m.l-m.r, phh=H-m.t-m.b;
   const X=c=>m.l+c/C*pw, Y=v=>m.t+(toDisp(hi)-toDisp(v))/(toDisp(hi)-toDisp(lo))*phh;
