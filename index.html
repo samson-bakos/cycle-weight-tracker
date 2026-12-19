@@ -108,6 +108,24 @@ button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch
 .banner.warn{border-color:var(--warn)}
 .err{color:var(--danger);font-size:13px;margin-top:6px;min-height:0}
 .headline{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+/* tap/hover definitions */
+.tipt{display:inline-flex;align-items:center;gap:5px;cursor:help;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:left;min-height:0}
+.tipt .ti{display:inline-flex;width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);font-size:10px;font-weight:700;font-style:normal;color:var(--muted);align-items:center;justify-content:center;flex:none;line-height:1}
+.tipt:focus-visible{outline:2px solid var(--main);border-radius:4px}
+#tippop{position:absolute;z-index:70;max-width:300px;background:var(--btn);color:var(--btn-ink);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+#tippop .tip-h{font-weight:650;margin-bottom:3px}
+/* card layout */
+.sec{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:650;margin:14px 0 6px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 11px;min-width:0}
+.tile .k{font-size:12.5px;color:var(--ink2)}
+.tile .v{font-size:22px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:3px}
+.tile .v small{font-size:12.5px;font-weight:500;color:var(--ink2)}
+.tile .s{font-size:12px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.phase-type{font-size:13px;color:var(--ink2);margin-top:2px}
+.chiprow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mchip{font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums}
+.lgb{gap:6px;font-size:12.5px;color:var(--ink2)}
 .stat .k{font-size:12px;color:var(--ink2)}
 .stat .v{font-size:24px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .stat .v small{font-size:13px;font-weight:500;color:var(--ink2)}
@@ -127,6 +145,9 @@ tr.click{cursor:pointer}
 tr.click:active td{background:var(--main-soft)}
 td.num,th.num{text-align:right}
 #history td:first-child{white-space:nowrap}
+#history{overflow-x:auto}
+#history th,#history td{padding-left:4px;padding-right:4px}
+@media (max-width:420px){#history table{font-size:13px}}
 #history td:last-child{overflow-wrap:anywhere}
 .ph-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .ph-row:last-child{border-bottom:0}
@@ -657,8 +678,8 @@ function coachRec(M, j, d){
   if(c.max!=null) next=Math.min(c.max,next);
   const delta=next-cur;
   const u=unit();
-  const rateTxt = `rate ${fmtRate(k.rateWk)} ${u}/wk vs target ${fmtRate(p.target)}`;
-  const gapTxt = Math.abs(gap)<0.05 ? 'on the target line' : `${fmtW(Math.abs(gap))} ${unit()} ${gap>0?'above':'below'} the target line`;
+  const rateTxt = `rate ${fmtRate(k.rateWk)} ${u}/wk vs goal ${fmtRate(p.target)}`;
+  const gapTxt = Math.abs(gap)<0.05 ? 'on the goal line' : `${fmtW(Math.abs(gap))} ${unit()} ${gap>0?'above':'below'} the goal line`;
   let why = `Current ${rateTxt}; ${gapTxt}.`;
   if(delta===0){
     const capped = (c.min!=null && next===c.min && raw<0) || (c.max!=null && next===c.max && raw>0);
@@ -893,6 +914,7 @@ function readGoal(pfx, dir, u){
    Main screen
    ============================================================ */
 function renderAll(){
+  hideTip();
   if(!S){ renderSetup(); return; }
   M = computeModel();
   const t=todayStr();
@@ -1001,90 +1023,142 @@ function renderBanners(){
   const b=$('#bn-backup'); if(b) b.onclick=backup;
 }
 
+/* ---------------- Definitions: tap (phone) or hover (computer) ---------------- */
+function tipBtn(label, key, icon=true){ return `<button type="button" class="tipt" data-tip="${key}">${label}${icon?'<i class="ti" aria-hidden="true">i</i>':''}</button>`; }
+const curP = () => M && M.ph[M.curPhase];
+const lbw = () => unit()+'/wk';
+const TIPS = {
+  status: ()=>({ h:'Status', b:'Your phase average vs your goal. On track = close enough, or too early to tell.' }),
+  kcalStatus: ()=>({ h:'Calorie plan', b:'Calories follow your plan. Weight is tracked, but there’s no weight goal.' }),
+  settling: ()=>({ h:'Settling in', b:`New phase: needs about ${SETTLE_DAYS} weigh-ins before its average means much (${curP()?curP().nW:0} so far).` }),
+  phaseAvg: ()=>({ h:'Phase average', b:'Your average weekly change since this phase started, after corrections for period and cheat meals. ± = how sure.' }),
+  phaseLine: ()=>({ h:'Phase line today', b:'Best guess of your weight today from the phase average, after corrections for period and cheat meals.' }),
+  targetLine: ()=>({ h:'Goal line', b:'Where you’d be if you hit your goal pace exactly.' }),
+  startedFrom: ()=>({ h:'Started at', b:'Your corrected weight when this phase started.' }),
+  curRate: ()=>({ h:'Current rate', b:'How fast your weight is changing right now (last week or two), after corrections. Check-ins use this. ± = how sure.' }),
+  sinceCheckin: ()=>({ h:'Since check-in', b:'Change since your last check-in, after corrections for period and cheat meals.' }),
+  scaleDelta: ()=>({ h:'Scale', b:'Plain scale difference, no corrections.' }),
+  guardrail: ()=>({ h:'Guardrail', b:'If you’re gaining faster than this, the weekly calorie increase pauses.' }),
+  personalising: ()=>({ h:'Learning your cycle', b:`Uses a typical period pattern until ${MIN_CYCLES} cycles are logged, then yours.` }),
+  nextCheckin: ()=>({ h:'Weekly check-in', b:'Each week the app suggests calories. Nothing changes unless you tap “Use this”.' }),
+  calories: ()=>({ h:'Calories now', b:'Your last logged calories. They carry over day to day.' }),
+  schedule: ()=>{ const c=coachCfg(curP()); return { h:'Calorie plan', b:`${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)} each check-in${c.schedEnd!=null?` until ${Math.round(c.schedEnd).toLocaleString()}`:''}. More if you’re still losing; paused if gaining too fast.` }; },
+  recentCheckins: ()=>({ h:'Check-ins', b:'Calorie change at each check-in (hold = no change).' }),
+  checkin: ()=>({ h:'Check-in', b:'This week’s calorie suggestion. Use it or keep yours; next week starts from what you log.' }),
+  rec: ()=>({ h:'Suggested calories', b:'Suggested daily calories for this week.' }),
+  macros: ()=>({ h:'Macros', b:'Protein and fat from your settings; carbs fill the rest.' }),
+  lgPhase: ()=>({ h:'Blue line', b:'Your phase average as a straight line, after corrections.' }),
+  lgSmooth: ()=>({ h:'Grey line', b:'What the scale should read: the blue line plus period and cheat-meal bumps.' }),
+  lgTarget: ()=>({ h:'Orange dotted line', b:'Where you’d be at your goal pace.' }),
+  lgDots: ()=>({ h:'Dots', b:'Your actual weigh-ins.' }),
+  lgMeal: ()=>({ h:'Triangles', b:'Cheat meals.' }),
+  lgPeriod: ()=>({ h:'Pink bands', b:'Period days.' }),
+  lg7: ()=>({ h:'7-day average', b:'Average of your last 7 weigh-ins.' }),
+  readout: ()=>({ h:'Above the chart', b:'Tap the chart to pick a day. Shows how much period or a cheat meal pushed the scale, and the corrected weight.' }),
+  cyclePattern: ()=>({ h:'Cycle pattern', b:'How your weight usually rises and falls with your cycle (mostly water). This gets corrected out.' }),
+  meals: ()=>({ h:'Cheat meals', b:'They bump the scale for a day or two. The app learns each bump and corrects it out.' }),
+  mealBump: ()=>({ h:'Next morning', b:'Usual bump the morning after this meal at dinner.' }),
+  phStart: ()=>({ h:'Start', b:'Corrected weight at the start of this phase.' }),
+  phStep: ()=>({ h:'Step at switch', b:'Quick water jump when a phase starts; kept separate from real change.' }),
+};
+let tipEl=null, tipFor=null;
+const canHover = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+function hideTip(){ if(tipEl){ tipEl.remove(); tipEl=null; tipFor=null; } }
+function showTip(btn){
+  const def=TIPS[btn.dataset.tip]; if(!def) return;
+  let t; try{ t=def(); }catch(e){ return; }
+  hideTip(); tipFor=btn;
+  tipEl=document.createElement('div'); tipEl.id='tippop'; tipEl.setAttribute('role','tooltip');
+  tipEl.innerHTML=`<div class="tip-h">${t.h}</div><div>${t.b}</div>`;
+  document.body.appendChild(tipEl);
+  const r=btn.getBoundingClientRect(), W=document.documentElement.clientWidth;
+  tipEl.style.maxWidth=Math.min(300, W-32)+'px';
+  const tw=tipEl.offsetWidth, th=tipEl.offsetHeight;
+  const left=Math.max(16, Math.min(r.left, W-16-tw)) + window.scrollX;
+  const below = r.bottom+8+th <= window.innerHeight || r.top-8-th < 0;
+  tipEl.style.left=left+'px'; tipEl.style.top=((below ? r.bottom+8 : r.top-8-th) + window.scrollY)+'px';
+}
+document.addEventListener('click', e=>{
+  const b=e.target.closest('[data-tip]');
+  if(b){ e.preventDefault(); e.stopPropagation(); if(tipFor===b && !canHover) hideTip(); else showTip(b); return; }
+  if(tipEl && !e.target.closest('#tippop')) hideTip();
+}, true);
+if(canHover){
+  document.addEventListener('mouseover', e=>{ const b=e.target.closest('[data-tip]'); if(b && b!==tipFor) showTip(b); });
+  document.addEventListener('mouseout', e=>{ const b=e.target.closest('[data-tip]'); if(b && !(e.relatedTarget && b.contains(e.relatedTarget))) hideTip(); });
+}
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') hideTip(); });
+window.addEventListener('resize', hideTip);
+
 function statusPill(kind, label){
   const map = { good:['var(--good)','✓'], warn:['var(--warn)','!'], info:['var(--main)','i'] };
   const [col,ic] = map[kind];
   return `<span class="status"><span class="dot" style="background:${col}">${ic}</span>${esc(label)}</span>`;
 }
-// Change since the last check-in day (on check-in day: the full week). Trend = current
-// cycle- and meal-adjusted estimate (Kalman); scale = plain difference in weigh-ins.
-function weekChangeHtml(){
-  const j=M.curPhase, p=M.ph[j]; if(!p) return '';
+// Change since the last check-in day (on check-in day: the full week).
+// est = current (Kalman) weight estimate, cycle- and meal-adjusted; scale = plain weigh-ins.
+function weekChange(){
+  const j=M.curPhase, p=M.ph[j]; if(!p) return null;
   const to=M.todayN, ds=checkinDays(M,j).filter(x=>x<to), from=ds.length ? ds[ds.length-1] : p.sn;
-  const a=M.KF.get(from), b=M.KF.get(to); if(!a || !b || to<=from) return '';
+  const a=M.KF.get(from), b=M.KF.get(to); if(!a || !b || to<=from) return null;
   const rawOn=n=>{ let w=null; for(const x of M.days){ if(x.n>n) break; if(n-x.n<=2) w={ n:x.n, w:x.w }; } return w; };
-  const u=unit(), sgW=v=>(v>=0?'+':'−')+fmtW(Math.abs(v)), ra=rawOn(from), rb=rawOn(to);
-  const scale = ra && rb && rb.n>ra.n ? ` · scale ${sgW(rb.w-ra.w)} ${u}` : '';
-  const label = from===p.sn ? `Since phase start ${fmtD(from,true)}` : `Since check-in ${fmtD(from,true)}`;
-  return `<div class="small" style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--main-soft)">${label} (${plural(to-from,'day')}): current estimate <b>${sgW(b.w-a.w)} ${u}</b>${scale}<div class="muted" style="font-size:12px;margin-top:2px">Current estimate = your weight with cycle and cheat-meal effects removed; scale = the plain difference in weigh-ins.</div></div>`;
+  const ra=rawOn(from), rb=rawOn(to);
+  return { from, to, isStart: from===p.sn, est:b.w-a.w, scale: ra && rb && rb.n>ra.n ? rb.w-ra.w : null };
 }
+const tile=(k,v,s='')=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 function renderHeadline(){
-  renderHeadlineCore();
-  try{ $('#headline').insertAdjacentHTML('beforeend', weekChangeHtml()); }catch(err){ showError(err); }
-  if(M.cycleActive && !M.personalised) $('#headline').insertAdjacentHTML('beforeend',
-    `<div class="small muted" style="margin-top:8px">🔄 Personalising your cycle pattern (${M.cyclesWithData} of ${MIN_CYCLES} cycles). Until then the app starts from a typical pattern and blends yours in.</div>`);
-}
-function renderHeadlineCore(){
-  const el=$('#headline'); const j=M.curPhase; const p=M.ph[j];
+  const el=$('#headline'), j=M.curPhase, p=M.ph[j];
   if(!p){ el.innerHTML='<div class="muted">No phase yet.</div>'; return; }
-  const u=unit();
-  if(p.mode==='kcal'){   // calorie-led phase: weight is shown for information only
-    const c=coachCfg(p), k=M.KF.get(M.todayN), kc=M.kcalAt(M.todayN);
-    const settled = M.cycleActive && p.slope!=null && p.nW>=SETTLE_DAYS;
-    const rate = settled ? p.slope*7 : (k ? k.rateWk : null);
-    const lbl = rate==null ? 'Calorie schedule' : `${settled?'Phase average':'Current rate'}: ` + (Math.abs(rate)<0.05 ? 'steady' : `${rate>0?'gaining':'losing'} ${fmtRate(Math.abs(rate)).replace('+','')} ${u}/wk`);
-    el.innerHTML = `
-      <h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· calorie schedule since ${fmtD(p.sn)}</span></h2>
-      <div style="margin-top:6px">${statusPill('info', lbl)}</div>
-      <div class="headline" style="margin-top:12px">
-        <div class="stat"><div class="k">Calories now</div><div class="v">${kc!=null?Math.round(kc).toLocaleString():'—'} <small>kcal</small></div><div class="small muted">${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}/wk${c.schedEnd!=null?` → ${Math.round(c.schedEnd).toLocaleString()}`:''}</div></div>
-        <div class="stat"><div class="k">${settled?'Phase line today':'Current estimate today'}</div><div class="v">${fmtW(settled ? M.trendAt(j,M.todayN) : (k?k.w:null))} <small>${u}</small></div><div class="small muted">${c.guard!=null?`guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:'no guardrail'}</div></div>
-      </div>
-      <div class="small muted" style="margin-top:10px">Calories follow the schedule; weight is tracked (cycle and meal effects removed) but not targeted.${settled?'':' The phase line firms up after about '+SETTLE_DAYS+' weigh-ins.'}</div>`;
-    return;
+  const u=unit(), c=coachCfg(p), kc=p.mode==='kcal', sgW=v=>(v>=0?'+':'−')+fmtW(Math.abs(v));
+  const week=Math.floor((M.todayN-p.sn)/7)+1;
+  const typeLine = kc ? `Calorie plan ${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)} kcal/wk${c.schedEnd!=null?` → ${Math.round(c.schedEnd).toLocaleString()}`:''}` : `Goal ${fmtRate(p.target)} ${u}/wk`;
+  const settled = M.cycleActive && p.slope!=null && p.nW>=SETTLE_DAYS;
+  const tToday=M.trendAt(j,M.todayN), gToday=M.targetAt(j,M.todayN);
+
+  // status
+  let pillKind='info', pillLabel, pillTip;
+  if(!M.cycleActive){ pillLabel='Log a period start to begin'; pillTip='personalising'; }
+  else if(!settled){ pillLabel=`Settling in · ${p.nW} of ${SETTLE_DAYS} weigh-ins`; pillTip='settling'; }
+  else if(kc){ pillLabel='Following your calorie plan'; pillTip='kcalStatus'; }
+  else {
+    const rate=p.slope*7, se=p.seSlope!=null ? p.seSlope*7 : Infinity, lo=rate-1.28*se, hi=rate+1.28*se, diff=rate-p.target;
+    pillKind='good'; pillLabel='On track'; pillTip='status';
+    if(!((p.target>=lo && p.target<=hi) || Math.abs(diff)<=ON_TRACK_TOL)){
+      pillKind='warn';
+      pillLabel = p.target===0 ? (diff>0 ? 'Drifting up' : 'Drifting down') : ((diff*Math.sign(p.target)>0) ? 'Faster than goal' : 'Slower than goal');
+    }
   }
-  const lastDay = M.days.length ? M.days[M.days.length-1] : null;
-  if(!M.cycleActive){
-    const need = MIN_CYCLES - M.cyclesWithData;
-    el.innerHTML = `
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· target ${fmtRate(p.target)} ${u}/wk</span></h2></div>
-      <div style="margin-top:6px">${statusPill('info', `Learning your cycle (${M.cyclesWithData} of ${MIN_CYCLES})`)}</div>
-      <div class="headline" style="margin-top:12px">
-        <div class="stat"><div class="k">7-day average</div><div class="v">${lastDay?fmtW(lastDay.avg7):'—'} <small>${u}</small></div></div>
-        <div class="stat"><div class="k">Target line today</div><div class="v">${fmtW(M.targetAt(j,M.todayN))} <small>${u}</small></div></div>
-      </div>
-      <div class="small muted" style="margin-top:10px">The cycle-adjusted trend appears after ${plural(MIN_CYCLES,'full cycle')} of weigh-ins (${need} to go). Until then the chart shows your raw weight and a 7-day average. Log your period start and end dates as they happen.</div>`;
-    return;
+  const pill = `<button type="button" class="tipt" data-tip="${pillTip}">${statusPill(pillKind,pillLabel)}<i class="ti" aria-hidden="true">i</i></button>`;
+
+  // This phase
+  let phaseTiles;
+  if(settled){
+    const rate=p.slope*7, se=p.seSlope!=null ? p.seSlope*7 : Infinity;
+    const gap = (!kc && tToday!=null && gToday!=null) ? tToday-gToday : null;
+    phaseTiles = tile(tipBtn('Phase average','phaseAvg'), `${fmtRate(rate)} <small>${lbw()}</small>`, `±${isFinite(se)?toDisp(1.28*se).toFixed(2):'—'}${kc?'':` · goal ${fmtRate(p.target)}`}`)
+      + tile(tipBtn('Phase line today','phaseLine'), `${fmtW(tToday)} <small>${u}</small>`,
+          kc ? 'no weight goal' : (gap==null ? '' : (Math.abs(toDisp(gap))<0.05 ? `on the ${tipBtn('goal line','targetLine',false)}` : `${fmtW(Math.abs(gap))} ${u} ${gap>0?'above':'below'} ${tipBtn('goal line','targetLine',false)}`)));
+  } else {
+    phaseTiles = tile(tipBtn('Phase average','settling'), `<span style="font-size:17px;color:var(--ink2)">settling in</span>`, `${p.nW} of ${SETTLE_DAYS} weigh-ins`)
+      + (kc || gToday==null ? tile(tipBtn('Started at','startedFrom'), `${fmtW(p.anchor)} <small>${u}</small>`)
+                            : tile(tipBtn('Goal line today','targetLine'), `${fmtW(gToday)} <small>${u}</small>`, `started at ${fmtW(p.anchor)} ${u}`));
   }
-  const tToday = M.trendAt(j, M.todayN), gToday = M.targetAt(j, M.todayN);
-  if(p.slope==null || p.nW<SETTLE_DAYS){
-    el.innerHTML = `
-      <h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· target ${fmtRate(p.target)} ${u}/wk</span></h2>
-      <div style="margin-top:6px">${statusPill('info', `Settling in: ${p.nW} of ${SETTLE_DAYS} weigh-ins`)}</div>
-      <div class="headline" style="margin-top:12px">
-        <div class="stat"><div class="k">Started from (cycle-adjusted)</div><div class="v">${fmtW(p.anchor)} <small>${u}</small></div></div>
-        <div class="stat"><div class="k">Target line today</div><div class="v">${fmtW(gToday)} <small>${u}</small></div></div>
-      </div>
-      <div class="small muted" style="margin-top:10px">A new phase needs about ${SETTLE_DAYS} weigh-ins before its phase line is reliable. Until then the line is drawn lighter. Expect a jump if this phase raised carbs or water.</div>`;
-    return;
-  }
-  const rate=p.slope*7, se=p.seSlope!=null ? p.seSlope*7 : Infinity;
-  const lo=rate-1.28*se, hi=rate+1.28*se, diff=rate-p.target;
-  let kind='good', label='On track';
-  if(!((p.target>=lo && p.target<=hi) || Math.abs(diff)<=ON_TRACK_TOL)){
-    kind='warn';
-    if(p.target===0) label = diff>0 ? 'Drifting up' : 'Drifting down';
-    else label = (diff*Math.sign(p.target)>0) ? 'Faster than target' : 'Slower than target';
-  }
-  const gap = (tToday!=null && gToday!=null) ? tToday-gToday : null;
+
+  // Right now
+  const k=M.KF.get(M.todayN), wc=weekChange();
+  const rightTiles =
+    (k ? tile(tipBtn('Current rate','curRate'), `${fmtRate(k.rateWk)} <small>${lbw()}</small>`,
+          `±${toDisp(k.rateSdWk).toFixed(2)}${kc ? (c.guard!=null ? ` · ${tipBtn('guardrail','guardrail',false)} ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)}` : '') : ` · goal ${fmtRate(p.target)}`}`) : '')
+    + (wc ? tile(tipBtn(wc.isStart ? 'Since phase start' : 'Since check-in','sinceCheckin'), `${sgW(wc.est)} <small>${u}</small>`,
+          `${wc.scale!=null ? `${tipBtn('scale','scaleDelta',false)} ${sgW(wc.scale)} · ` : ''}since ${fmtD(wc.from,true)}`) : '');
+
   el.innerHTML = `
-    <h2 style="margin:0">${esc(p.name)} <span class="muted" style="font-weight:500">· since ${fmtD(p.sn)}</span></h2>
-    <div style="margin-top:6px">${statusPill(kind,label)}</div>
-    <div class="headline" style="margin-top:12px">
-      <div class="stat"><div class="k">Phase average</div><div class="v">${fmtRate(rate)} <small>${u}/wk</small></div><div class="small muted">±${isFinite(se)?toDisp(1.28*se).toFixed(2):'—'} · target ${fmtRate(p.target)}</div></div>
-      <div class="stat"><div class="k">Phase line today</div><div class="v">${fmtW(tToday)} <small>${u}</small></div><div class="small muted">${gap==null?'':(Math.abs(toDisp(gap))<0.05?'on the target line':`${fmtW(Math.abs(gap))} ${u} ${gap>0?'above':'below'} target line`)}</div></div>
-    </div>
-    <div class="small muted" style="margin-top:10px">Phase average = the straight line through this whole phase, with cycle and cheat-meal effects removed. “±” is an 80% range; status changes only when the target falls clearly outside it.</div>`;
+    <h2 style="margin:0">${esc(p.name)}</h2>
+    <div class="phase-type">${typeLine} · since ${fmtD(p.sn)} · week ${week}</div>
+    <div style="margin-top:8px">${pill}</div>
+    <div class="sec">This phase</div><div class="tiles">${phaseTiles}</div>
+    ${rightTiles ? `<div class="sec">Right now</div><div class="tiles">${rightTiles}</div>` : ''}
+    ${M.cycleActive && !M.personalised ? `<div style="margin-top:10px"><button type="button" class="tipt mchip" data-tip="personalising">Learning your cycle · ${M.cyclesWithData} of ${MIN_CYCLES}<i class="ti" aria-hidden="true">i</i></button></div>` : ''}`;
 }
 
 /* ---------------- Entry form ---------------- */
@@ -1357,14 +1431,15 @@ function renderChart(){
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Weight trend chart">${parts.join('')}</svg>`;
 
   // legend
+  const L=(sw,label,key)=>`<button type="button" class="tipt lgb" data-tip="${key}">${sw}${label}</button>`;
   const lg=[];
-  if(M.cycleActive){ lg.push(`<span><span class="sw" style="border-color:var(--main);border-top-width:3.5px"></span>Phase average (cycle${M.mealsSeen.length?' & meal effects':''} removed)</span>`); lg.push(`<span><span class="sw" style="border-color:var(--wave)"></span>Scale weight, smoothed</span>`); }
-  else lg.push(`<span><span class="sw" style="border-color:var(--main);border-top-width:3px"></span>7-day average</span>`);
-  lg.push(`<span><span class="sw" style="border-color:var(--target);border-top-style:dashed"></span>Target</span>`);
-  lg.push(`<span><svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".7"/></svg>Scale weight (daily)</span>`);
-  if(M.meals.length) lg.push(`<span><svg width="10" height="8"><path d="M1,0 L9,0 L5,7 Z" fill="var(--ink2)" opacity=".75"/></svg>Cheat meal</span>`);
-  lg.push(`<span><span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>Period</span>`);
-  $('#legend').innerHTML=lg.join('') + `<div class="small muted" style="flex-basis:100%;margin-top:2px">“Cycle” and “cheat meal” are how much each is pushing that day’s scale weight up (+) or down (−); “adjusted” takes them out.</div>`;
+  if(M.cycleActive){ lg.push(L(`<span class="sw" style="border-color:var(--main);border-top-width:3.5px"></span>`,'Phase average','lgPhase')); lg.push(L(`<span class="sw" style="border-color:var(--wave)"></span>`,'Expected scale','lgSmooth')); }
+  else lg.push(L(`<span class="sw" style="border-color:var(--main);border-top-width:3px"></span>`,'7-day average','lg7'));
+  if(M.ph.some(p=>p.mode!=='kcal')) lg.push(L(`<span class="sw" style="border-color:var(--target);border-top-style:dashed"></span>`,'Goal','lgTarget'));
+  lg.push(L(`<svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".7"/></svg>`,'Scale','lgDots'));
+  if(M.meals.length) lg.push(L(`<svg width="10" height="8"><path d="M1,0 L9,0 L5,7 Z" fill="var(--ink2)" opacity=".75"/></svg>`,'Cheat meal','lgMeal'));
+  lg.push(L(`<span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>`,'Period','lgPeriod'));
+  $('#legend').innerHTML=lg.join('') + `<div style="flex-basis:100%;margin-top:2px">${tipBtn('<span class="small muted">How to read the line above the chart</span>','readout')}</div>`;
 
   // hover / touch readout
   const svg=$('svg',box), hit=$('#hit',svg), hov=$('#hov',svg);
@@ -1409,7 +1484,7 @@ function setReadout(x, isLatest){
 function renderPattern(){
   const el=$('#pattern'); const u=unit();
   if(!M.cycleActive){
-    el.innerHTML=`<h2>Your cycle pattern</h2><div class="small muted">Once there are ${plural(MIN_CYCLES,'full cycle')} of weigh-ins, this shows how much your weight typically rises and falls across your cycle. So far: ${M.cyclesWithData} of ${MIN_CYCLES}. Typical cycle: ${M.typ} days (${M.lenSource}).</div>`;
+    el.innerHTML=`<h2>${tipBtn('Your cycle pattern','cyclePattern')}</h2><div class="small muted">Once there are ${plural(MIN_CYCLES,'full cycle')} of weigh-ins, this shows how much your weight typically rises and falls across your cycle. So far: ${M.cyclesWithData} of ${MIN_CYCLES}. Typical cycle: ${M.typ} days (${M.lenSource}).</div>`;
     return;
   }
   const C=M.Cref;
@@ -1419,7 +1494,7 @@ function renderPattern(){
   for(let i=0;i<=200;i++){ const c=i/200*C, v=M.curve(c); curveP.push([c,v]); if(v>cmax){cmax=v;cmaxAt=c;} if(v<cmin){cmin=v;cminAt=c;} }
   const vals=pts.map(o=>o.v).concat([cmax,cmin]);
   let lo=Math.max(-5,Math.min(...vals)), hi=Math.min(5,Math.max(...vals)); const pd=Math.max(0.3,(hi-lo)*0.08); lo-=pd; hi+=pd;
-  el.innerHTML=`<h2>Your cycle pattern</h2>
+  el.innerHTML=`<h2>${tipBtn('Your cycle pattern','cyclePattern')}</h2>
     <div class="small" style="color:var(--ink2);margin-bottom:6px">${M.personalised ? '' : `<b>Starting from a typical pattern</b>; yours blends in as you log cycles (${M.cyclesWithData} of ${MIN_CYCLES}). `}Typically <b>${fmtW(cmax)} ${u} above</b> trend around cycle day ${Math.round(cmaxAt)+1} and <b>${fmtW(-cmin)} ${u} below</b> around day ${Math.round(cminAt)+1}. This is what gets removed.</div>
     <div class="chartbox" id="patchart"></div>
     <div class="legend"><span><span class="sw" style="border-color:var(--main);border-top-width:3px"></span>Typical effect</span><span><svg width="10" height="10"><circle cx="5" cy="5" r="3" fill="var(--raw)" opacity=".6"/></svg>Your days (minus trend)</span><span><span style="display:inline-block;width:14px;height:10px;background:var(--period-band);border-radius:2px"></span>First week</span><span><span style="display:inline-block;width:14px;height:10px;background:var(--prov);border:1px solid var(--prov-line);border-radius:2px"></span>Week before period</span></div>
@@ -1441,7 +1516,7 @@ function renderPattern(){
 function renderMeals(){
   const el=$('#mealscard'); const u=unit();
   if(!M.meals.length && !(S.mealTypes||[]).length){
-    el.innerHTML=`<h2>Cheat meals</h2><div class="small muted">Log cheat meals from the daily form. The app learns how much each kind bumps your weight and how fast that fades, then removes only the temporary bump. Any real gain stays in your trend.</div>`; return;
+    el.innerHTML=`<h2>${tipBtn('Cheat meals','meals')}</h2><div class="small muted">Log cheat meals from the daily form. The app learns how much each kind bumps your weight and how fast that fades, then removes only the temporary bump. Any real gain stays in your trend.</div>`; return;
   }
   const morning = A => A*Math.exp(-(24+WEIGH_HOUR-SLOT_HOUR.d)/M.tau);   // dinner -> next-morning weigh-in
   const ids=['generic', ...(S.mealTypes||[]).map(t=>t.id)];
@@ -1452,11 +1527,11 @@ function renderMeals(){
     const val = M.mealsSeen.length ? `${amp>=0?'+':'−'}${fmtW(Math.abs(morning(amp)))} ${u}` : '—';
     const note = cnt===0 ? 'no weigh-ins after yet' : (id!=='generic' && cnt<3 ? `learning (${cnt} of 3), leaning on generic` : plural(cnt,'meal'));
     return `<div class="ph-row"><div class="grow"><div class="ph-name">${esc(mealName(id))}</div><div class="small muted">${note}</div></div>
-      <div style="text-align:right"><div style="font-weight:650;font-variant-numeric:tabular-nums">${val}</div><div class="small muted">next morning</div></div>
+      <div style="text-align:right"><div style="font-weight:650;font-variant-numeric:tabular-nums">${val}</div><div class="small muted">${tipBtn('next morning','mealBump',false)}</div></div>
       ${id!=='generic' && !used ? `<button class="btn ghost small" data-rmt="${esc(id)}">Remove</button>`:''}</div>`;
   }).join('');
   const half=M.tau*Math.LN2, gone=M.tau*Math.log(5)/24;
-  el.innerHTML=`<h2>Cheat meals</h2>
+  el.innerHTML=`<h2>${tipBtn('Cheat meals','meals')}</h2>
     <div class="small" style="color:var(--ink2);margin-bottom:4px">Typical bump the morning after a dinner, before it fades. Only this temporary part is removed from your trend.</div>
     ${rows}
     <div class="small muted" style="margin-top:8px">${M.mealsSeen.length ? `Spikes fade by half in about ${Math.round(half)} hours and are mostly gone after ~${gone.toFixed(1)} days (${M.tauLearned?`learned from your ${plural(M.mealsSeen.length,'meal')}`:`default until ${MIN_MEALS_FOR_TAU} meals are logged`}).` : ''} Lunch and breakfast bumps are smaller by the next morning because more time has passed.</div>`;
@@ -1472,7 +1547,7 @@ function renderPhases(){
     const actual = (M.cycleActive && p.slope!=null) ? `${fmtRate(p.slope*7)} ${u}/wk${p.nW<SETTLE_DAYS?' (settling)':''}` : '—';
     return `<div class="ph-row"><div class="grow"><div class="ph-name">${esc(p.name)}</div>
       <div class="small muted">${fmtD(p.sn)} → ${end} · ${plural(p.nW,'weigh-in')}</div>
-      <div class="small">${p.mode==='kcal' ? (()=>{ const c=coachCfg(p); return `Calorie schedule <b>${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}</b> kcal/wk${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}${c.guard!=null?` · guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:''}`; })() : `Target <b>${fmtRate(p.target)}</b> ${u}/wk`} · Phase average <b>${actual}</b> · Start ${fmtW(p.anchor)} ${u}${M.cycleActive && Math.abs(p.ramp)>=0.2 ? ` · Step at switch ${p.ramp>0?'+':'−'}${fmtW(Math.abs(p.ramp))} ${u}` : ''}</div></div>
+      <div class="small">${p.mode==='kcal' ? (()=>{ const c=coachCfg(p); return `Calorie schedule <b>${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}</b> kcal/wk${c.schedEnd!=null?` to ${Math.round(c.schedEnd).toLocaleString()}`:''}${c.guard!=null?` · guardrail ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)} ${u}/wk`:''}`; })() : `Goal <b>${fmtRate(p.target)}</b> ${u}/wk`} · ${tipBtn('Phase average','phaseAvg',false)} <b>${actual}</b> · ${tipBtn('Start','phStart',false)} ${fmtW(p.anchor)} ${u}${M.cycleActive && Math.abs(p.ramp)>=0.2 ? ` · ${tipBtn('Step at switch','phStep',false)} ${p.ramp>0?'+':'−'}${fmtW(Math.abs(p.ramp))} ${u}` : ''}</div></div>
       <button class="btn ghost small noprint" data-edit="${p.id}">Edit</button></div>`;
   });
   if(ui.editPhase==='new') rows.push(phaseEditor(null));
@@ -1609,23 +1684,33 @@ function renderCoach(){
   const sched = p.mode==='kcal' ? `<div class="small" style="color:var(--ink2);margin-top:4px">Schedule: ${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)} kcal/week${c.schedEnd!=null && kcNow!=null ? ` · ${Math.round(kcNow).toLocaleString()} of ${Math.round(c.schedEnd).toLocaleString()}${c.schedStep?`, ~${Math.max(0,Math.ceil((c.schedEnd-kcNow)/c.schedStep))} weeks to go`:''}` : ''}</div>` : '';
   const pend=pendingCheckin(M,j);
   if(!pend){
-    const nx=nextCheckin(M,j);
-    el.innerHTML=`<h2 style="margin-bottom:4px">${p.mode==='kcal'?'Calorie schedule':'Calorie coaching'}</h2>${sched}<div class="small" style="color:var(--ink2)">Next check-in: <b>${nx?fmtD(nx,true):'—'}</b>${nx && nx<p.sn+7+7 && !hist.length ? ' (the first comes after a full week in this phase)' : ''}.</div>${est}${histHtml}`;
+    const nx=nextCheckin(M,j), last=hist[0];
+    const dk=h=>{ const d=(h.after??h.before)-(h.before??0); return d ? `${d>0?'+':'−'}${Math.abs(d)}` : 'hold'; };
+    const left = p.mode==='kcal' && c.schedEnd!=null && kcNow!=null && c.schedStep ? Math.max(0,Math.ceil((c.schedEnd-kcNow)/c.schedStep)) : null;
+    const calSub = p.mode==='kcal'
+      ? `${tipBtn('plan','schedule',false)} ${c.schedStep>=0?'+':'−'}${Math.abs(c.schedStep)}/wk${c.schedEnd!=null?` → ${fmtK(c.schedEnd)}`:''}${left!=null?` · ${plural(left,'week')} left`:''}`
+      : 'from your Food log';
+    el.innerHTML=`<div class="row" style="justify-content:space-between;gap:6px"><h2 style="margin:0">${p.mode==='kcal'?'Calorie plan':'Calorie coaching'}</h2>${tipBtn(`<span class="small" style="color:var(--ink2)">Next check-in <b style="color:var(--ink)">${nx?fmtD(nx,true):'—'}</b></span>`,'nextCheckin')}</div>
+      <div class="tiles" style="margin-top:10px">
+        ${tile(tipBtn('Calories now','calories'), `${kcNow!=null?fmtK(kcNow):'—'} <small>kcal</small>`, calSub)}
+        ${tile(tipBtn('Last check-in','recentCheckins'), last ? `${dk(last)}${dk(last)!=='hold'?' <small>kcal</small>':''}` : '<span style="font-size:17px;color:var(--ink2)">none yet</span>', last ? fmtD(dnum(last.date),true) : (nx && nx<p.sn+14 ? 'first one after a full week' : ''))}
+      </div>
+      ${hist.length>1 ? `<div class="chiprow" style="margin-top:8px">${hist.map(h=>`<span class="mchip">${fmtD(dnum(h.date))} ${dk(h)}</span>`).join('')}</div>` : ''}`;
     return;
   }
   const rec=coachRec(M,j,pend);
-  const head=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Check-in · ${fmtD(pend,true)}</h2><span class="badge">${esc(p.name)}</span></div>`;
+  const head=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${tipBtn(`Check-in · ${fmtD(pend,true)}`,'checkin')}</h2><span class="badge">${esc(p.name)}</span></div>`;
   if(rec.kind==='nokcal'){ el.innerHTML=`${head}<div class="small" style="margin-top:8px">${esc(rec.why)}</div>`; return; }
   const curM=latestFood(M.todayN);
   const mac = rec.kind==='change' ? recMacros(rec.next, c, rec.trendW, curM) : null;
-  const macHtml = mac && mac.p!=null ? `<div class="small" style="margin-top:4px">Macros: <b>P ${mac.p}</b> · <b>C ${mac.c}</b> · <b>F ${mac.f}</b> g ${mac.src==='carbs'?'<span class="muted">(carbs changed only)</span>':''}</div>` : (mac && mac.warn ? `<div class="small" style="color:var(--danger);margin-top:4px">${esc(mac.warn)}</div>` : '');
+  const macHtml = mac && mac.p!=null ? `<div class="chiprow" style="margin-top:8px">${tipBtn('<span class="small" style="color:var(--ink2)">Macros</span>','macros')}<span class="mchip">Protein ${mac.p} g</span><span class="mchip">Carbs ${mac.c} g</span><span class="mchip">Fat ${mac.f} g</span></div>` : (mac && mac.warn ? `<div class="small" style="color:var(--danger);margin-top:4px">${esc(mac.warn)}</div>` : '');
   const sg=v=>(v>=0?'+':'−')+Math.abs(Math.round(v));
   const details = rec.sched ? (rec.P!=null ? `<details style="margin-top:10px"><summary class="small" style="font-weight:550">Details</summary><div class="small" style="margin-top:6px;color:var(--ink2);font-variant-numeric:tabular-nums">
       Schedule ${sg(rec.step)} · current rate ${fmtRate(rec.rate)} ± ${toDisp(rec.rateSd).toFixed(2)} ${u}/wk<br>
       Hold-steady check: P ${sg(rec.P)} · D ${sg(rec.D)} → ${sg(rec.raw)} kcal (capped ±${c.step}, rounded to ${c.gran}) → ${rec.boosted?'<b>used</b>, bigger than the schedule':'schedule used'}
       ${!M.personalised ? '<br>Gentle mode: half-strength P until your cycle pattern is personalised.' : ''}
     </div></details>` : '') : rec.P!=null ? `<details style="margin-top:10px"><summary class="small" style="font-weight:550">Details</summary><div class="small" style="margin-top:6px;color:var(--ink2);font-variant-numeric:tabular-nums">
-      Rate ${fmtRate(rec.rate)} ± ${toDisp(rec.rateSd).toFixed(2)} ${u}/wk vs target ${fmtRate(p.target)} · gap to target line ${rec.gap>=0?'+':'−'}${fmtW(Math.abs(rec.gap))} ${u}<br>
+      Rate ${fmtRate(rec.rate)} ± ${toDisp(rec.rateSd).toFixed(2)} ${u}/wk vs goal ${fmtRate(p.target)} · gap to goal line ${rec.gap>=0?'+':'−'}${fmtW(Math.abs(rec.gap))} ${u}<br>
       P ${sg(rec.P)} · I ${rec.idOn?sg(rec.I):'off'} · D ${rec.idOn?sg(rec.D):'off'} → ${sg(rec.raw)} kcal → capped ±${c.step}, rounded to ${c.gran}${c.min!=null||c.max!=null?`, within ${c.min??'—'}–${c.max??'—'}`:''} → <b>${sg(rec.delta)}</b><br>
       ${!rec.full ? 'Gentle mode: P only at half strength until your cycle pattern is personalised.' : (!rec.idOn ? `I and D switch on from week ${COACH_ID_WEEK} of the phase.` : '')}
     </div></details>` : '';
@@ -1636,10 +1721,10 @@ function renderCoach(){
     return;
   }
   const schedLine = rec.sched ? `<div class="small" style="margin-top:2px;color:var(--ink2)">Week ${rec.week} · ${fmtK(rec.cur)} → ${fmtK(rec.next)} (${rec.boosted ? `${sg(rec.delta)}: above the ${sg(rec.step)} schedule because you’re ${rec.step>=0?'losing':'gaining'}` : `${sg(rec.delta)} scheduled`})${rec.left!=null?` · ${rec.left===0?'end reached':`${plural(rec.left,'week')} to go`}`:''}</div>` : '';
-  el.innerHTML=`${head}<div style="margin-top:8px;font-size:22px;font-weight:650">${fmtK(rec.next)} kcal <span style="font-size:15px;color:var(--ink2);font-weight:550">(${sg(rec.delta)} from ${fmtK(rec.cur)})</span></div>${schedLine}
+  el.innerHTML=`${head}<div style="margin-top:8px;font-size:22px;font-weight:650">${tipBtn(`${fmtK(rec.next)} kcal`,'rec')} <span style="font-size:15px;color:var(--ink2);font-weight:550">(${sg(rec.delta)} from ${fmtK(rec.cur)})</span></div>${schedLine}
     ${macHtml}<div class="small" style="color:var(--ink2);margin-top:6px">${esc(rec.why)}</div>${details}
     <div class="row" style="margin-top:12px"><button class="btn grow" id="co-use">Use this</button><button class="btn ghost" id="co-keep">Keep ${fmtK(rec.cur)}</button></div>
-    <div class="small muted" style="margin-top:6px">“Use this” sets today’s food to these numbers. You can still change them in the daily form, and whatever you log is what next week’s check-in starts from.</div>${histHtml}`;
+    ${histHtml}`;
   $('#co-use').onclick=()=>{
     const t=todayStr(), e=S.entries[t]||(S.entries[t]={ w:null, ps:false, pe:false });
     const old=e.m||curM||{};
