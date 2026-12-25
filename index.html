@@ -584,12 +584,13 @@ function computeModel(){
   // (Δkcal/3500 lb/day). Phase changes loosen the state so it relearns quickly.
   const kcalList = dates.filter(d=>S.entries[d].m && S.entries[d].m.kcal!=null).map(d=>[dnum(d), S.entries[d].m.kcal]);
   const kcalAt = n => { let v=null; for(const [k,c] of kcalList){ if(k<=n) v=c; else break; } return v; };
-  const KF = new Map();
-  if(days.length){
+  // Run twice with identical settings: on corrected weights (KF: drives coaching) and on
+  // raw weigh-ins (KFraw: display only, so cycle water and cheat meals show through).
+  const runKF = val => { const out = new Map(); if(days.length){
     const R0 = Math.pow(Math.max(0.3, isFinite(sigma)?sigma:0.5), 2);
     const QR = Math.pow(KF_RATE_DRIFT/7, 2);
     const byN = new Map(days.map(x=>[x.n,x])), phaseStarts = new Set(ph.slice(1).map(p=>p.sn));
-    let w=days[0].adj, r=0, Pww=R0, Pwr=0, Prr=Math.pow(KF_RATE0_SD/7,2), prevK=kcalAt(days[0].n);
+    let w=val(days[0]), r=0, Pww=R0, Pwr=0, Prr=Math.pow(KF_RATE0_SD/7,2), prevK=kcalAt(days[0].n);
     const end = Math.max(todayN, days[days.length-1].n);
     for(let n=days[0].n; n<=end; n++){
       if(n>days[0].n){
@@ -602,15 +603,16 @@ function computeModel(){
       }
       const x=byN.get(n);
       if(x){
-        const nu=x.adj-w, z=Math.abs(nu)/Math.sqrt(Pww+R0);
+        const nu=val(x)-w, z=Math.abs(nu)/Math.sqrt(Pww+R0);
         const Re = z>2.5 ? R0*Math.pow(z/2.5,2) : R0;      // robust: big surprises count for less
         const Sv=Pww+Re, Kw=Pww/Sv, Kr=Pwr/Sv;
         w+=Kw*nu; r+=Kr*nu;
         const nPww=(1-Kw)*Pww, nPwr=(1-Kw)*Pwr, nPrr=Prr-Kr*Pwr; Pww=nPww; Pwr=nPwr; Prr=nPrr;
       }
-      KF.set(n, { w, r, rateWk:r*7, rateSdWk:Math.sqrt(Math.max(0,Prr))*7, wSd:Math.sqrt(Math.max(0,Pww)) });
+      out.set(n, { w, r, rateWk:r*7, rateSdWk:Math.sqrt(Math.max(0,Prr))*7, wSd:Math.sqrt(Math.max(0,Pww)) });
     }
-  }
+  } return out; };
+  const KF = runKF(x=>x.adj), KFraw = runKF(x=>x.w);
 
   const lastStart = starts.length ? starts[starts.length-1] : null;
   const cur = lastStart==null ? null : (()=>{
@@ -624,7 +626,7 @@ function computeModel(){
     curve, trendAt, targetAt, sigma, rho, cur, curPhase: ph.length ? phaseIdx(todayN) : -1,
     phaseIdx, firstN: allN.length ? Math.min(...allN) : todayN, cycleInfo,
     meals, mealsSeen, typeAmp, tau, tauLearned, mealEffN, mealCounts,
-    personalised, KF, kcalAt
+    personalised, KF, KFraw, kcalAt
   };
 }
 /* ============================================================
@@ -1040,9 +1042,10 @@ const TIPS = {
   phaseLine: ()=>({ h:'Phase line today', b:'Best guess of your weight today from the phase average, after corrections for period and cheat meals.' }),
   targetLine: ()=>({ h:'Goal line', b:'Where you’d be if you hit your goal pace exactly.' }),
   startedFrom: ()=>({ h:'Started at', b:'Your corrected weight when this phase started.' }),
-  curRate: ()=>({ h:'Current rate', b:'How fast your weight is changing right now (last week or two), after corrections. Check-ins use this. ± = how sure.' }),
-  sinceCheckin: ()=>({ h:'Since check-in', b:'Change since your last check-in (before the first one: since just before this phase began). Estimated = after corrections for period and cheat meals. Scale = plain difference.' }),
-  scaleDelta: ()=>({ h:'Scale', b:'Plain scale difference, no corrections.' }),
+  curRate: ()=>({ h:'Current rate', b:'How fast your weight is changing right now (last week or two). Check-ins use the corrected one. ± = how sure.' }),
+  sinceCheckin: ()=>({ h:'Since check-in', b:'Change in your estimated weight since your last check-in (before the first one: since just before this phase began).' }),
+  corrected: ()=>({ h:'Corrected', b:'Period and cheat-meal effects taken out.' }),
+  observed: ()=>({ h:'Observed', b:'Nothing taken out, so period water and cheat meals show up here. Still smoothed, so one odd weigh-in can’t swing it.' }),
   guardrail: ()=>({ h:'Guardrail', b:'If you’re gaining faster than this, the weekly calorie increase pauses.' }),
   personalising: ()=>({ h:'Learning your cycle', b:`Uses a typical period pattern until ${MIN_CYCLES} cycles are logged, then yours.` }),
   nextCheckin: ()=>({ h:'Weekly check-in', b:'Each week the app suggests calories. Nothing changes unless you tap “Use this”.' }),
@@ -1106,7 +1109,7 @@ function statusPill(kind, label){
   return `<span class="status"><span class="dot" style="background:${col}">${ic}</span>${esc(label)}</span>`;
 }
 // Change since the last check-in day (on check-in day: the full week).
-// est = current (Kalman) weight estimate, cycle- and meal-adjusted; scale = plain weigh-ins.
+// est = change in the corrected estimate; obs = same estimate run on raw weigh-ins.
 function weekChange(){
   const j=M.curPhase, p=M.ph[j]; if(!p) return null;
   // Before the first check-in, anchor on the estimate just BEFORE the phase began: the
@@ -1116,9 +1119,7 @@ function weekChange(){
   let from = isStart ? p.sn-1 : ds[ds.length-1];
   if(isStart && !M.KF.get(from)) from=p.sn;   // no data before this phase (first phase)
   const a=M.KF.get(from), b=M.KF.get(to); if(!a || !b || to<=from) return null;
-  const rawOn=n=>{ let w=null; for(const x of M.days){ if(x.n>n) break; if(n-x.n<=2) w={ n:x.n, w:x.w }; } return w; };
-  const ra=rawOn(from), rb=rawOn(to);
-  return { from, to, isStart, est:b.w-a.w, scale: ra && rb && rb.n>ra.n ? rb.w-ra.w : null };
+  return { from, to, isStart, est:b.w-a.w, obs:M.KFraw.get(to).w-M.KFraw.get(from).w };
 }
 const tile=(k,v,s='')=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
 function renderHeadline(){
@@ -1160,14 +1161,16 @@ function renderHeadline(){
   }
 
   // Right now
-  const k=M.KF.get(M.todayN), wc=weekChange();
+  const k=M.KF.get(M.todayN), kr=M.KFraw.get(M.todayN), wc=weekChange();
+  const pairTile=(label,key,corr,obs,un,sub)=>`<div class="tile"><div class="k">${tipBtn(label,key)}</div>
+        <div class="pair"><div><span class="pl">${tipBtn('Corrected','corrected',false)}</span><span class="pv">${corr}</span></div>
+        <div><span class="pl">${tipBtn('Observed','observed',false)}</span><span class="pv">${obs}</span></div></div>
+        <div class="s">${un} · ${sub}</div></div>`;
   const rightTiles =
-    (k ? tile(tipBtn('Current rate','curRate'), `${fmtRate(k.rateWk)} <small>${lbw()}</small>`,
+    (k ? pairTile('Current rate','curRate', fmtRate(k.rateWk), fmtRate(kr.rateWk), lbw(),
           `±${toDisp(k.rateSdWk).toFixed(2)}${kc ? (c.guard!=null ? ` · ${tipBtn('guardrail','guardrail',false)} ${c.schedStep>=0?'+':'−'}${toDisp(c.guard).toFixed(2)}` : '') : ` · goal ${fmtRate(p.target)}`}`) : '')
-    + (wc ? `<div class="tile"><div class="k">${tipBtn('Since check-in','sinceCheckin')}</div>
-        <div class="pair"><div><span class="pl">Estimated</span><span class="pv">${sgW(wc.est)} <small>${u}</small></span></div>
-        <div><span class="pl">${tipBtn('Scale','scaleDelta',false)}</span><span class="pv">${wc.scale!=null ? `${sgW(wc.scale)} <small>${u}</small>` : '—'}</span></div></div>
-        <div class="s">since ${wc.isStart?'just before this phase, ':''}${fmtD(wc.from,true)}${wc.scale==null?' · no weigh-in to compare':''}</div></div>` : '');
+    + (wc ? pairTile('Since check-in','sinceCheckin', sgW(wc.est), sgW(wc.obs), u,
+          `since ${wc.isStart?'just before this phase, ':''}${fmtD(wc.from,true)}`) : '');
 
   el.innerHTML = `
     <h2 style="margin:0">${esc(p.name)}</h2>

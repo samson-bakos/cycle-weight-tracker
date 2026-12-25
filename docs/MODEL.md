@@ -58,6 +58,9 @@ A Kalman filter on adjusted weight with state `[weight, rate]`:
 - **Phase start:** adds 1 lb² to the weight variance and (0.3 lb/wk)² to the rate
   variance, so it relearns quickly.
 
+The same filter also runs on raw weigh-ins (`KFraw`), shown as "Observed" next to
+"Corrected". Display only: coaching never uses it.
+
 ### Controller
 A weekly incremental PID, starting from her logged calories. Nothing is stored
 between weeks.
